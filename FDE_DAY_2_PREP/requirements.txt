@@ -1,0 +1,5 @@
+ollama>=0.4
+pytest
+# Optional, only for agentcore_app.py:
+# bedrock-agentcore
+# bedrock-agentcore-starter-toolkit

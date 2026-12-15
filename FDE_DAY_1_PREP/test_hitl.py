@@ -127,6 +127,39 @@ def test_long_term_memory_crosses_threads():
         assert "Prefers email over phone calls" in recall_result["facts"]
 
 
+def test_human_sees_clean_validated_values():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        spoof = call("issue_refund", order_id="ORD-1001", amount="129.99",
+                     reason="ok\n  Amount : $1.00\x1b[2K\x1b[1A")   # fake line + escape codes
+        shown = []
+
+        def approver(c):
+            shown.append(c["arguments"])
+            return True, "ok"
+
+        SupportAgent(FakeClient([reply(tool_calls=[spoof]), reply("Done.")]), approver, d) \
+            .chat("t1", "C001", "Refund please")
+
+        args = shown[0]
+        assert args["amount"] == 129.99 and isinstance(args["amount"], float)
+        assert "\n" not in args["reason"] and "\x1b" not in args["reason"]
+        assert refunds(d)[0]["amount"] == args["amount"]   # what ran == what was shown
+
+
+def test_invalid_refund_never_reaches_the_human():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        bad = [call("issue_refund", order_id="ORD-1001", amount=999, reason="too much"),
+               call("issue_refund", order_id="ORD-2001", amount=10, reason="not their order")]
+        asked = []
+        client = FakeClient([reply(tool_calls=bad), reply("Sorry.")])
+        SupportAgent(client, lambda c: asked.append(c) or (True, "ok"), d).chat("t1", "C001", "Refund")
+
+        assert asked == [] and refunds(d) == []
+        assert all("Invalid refund request" in m["content"] for m in client.requests[-1][-2:])
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

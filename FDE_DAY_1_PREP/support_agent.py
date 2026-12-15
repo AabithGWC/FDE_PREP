@@ -192,15 +192,28 @@ class CustomerMemory:
 Approver = Callable[[dict], "tuple[bool, str]"]
 
 
+def safe_text(value, limit: int = 300) -> str:
+    """Make model-written text safe to show a human: one line, no control characters.
+
+    Without this, the model could put newlines or terminal escape codes in `reason`
+    to draw a fake "Amount" line and trick the supervisor into approving.
+    """
+    text = "".join(ch if ch.isprintable() else " " for ch in str(value))
+    return text[:limit] + ("..." if len(text) > limit else "")
+
+
 def console_approver(call: dict) -> tuple[bool, str]:
-    """Ask a human supervisor at the terminal. Returns (approved, reason)."""
+    """Ask a human supervisor at the terminal. Returns (approved, reason).
+
+    `call["arguments"]` is already validated, so what is shown is exactly what will run.
+    """
     args = call["arguments"]
     print("\n" + "=" * 60)
     print("  APPROVAL NEEDED: the agent wants to run a sensitive action")
-    print(f"  Action : {call['name']}")
-    print(f"  Order  : {args.get('order_id')}")
-    print(f"  Amount : ${args.get('amount')}")
-    print(f"  Reason : {args.get('reason')}")
+    print(f"  Action : {safe_text(call['name'])}")
+    print(f"  Order  : {safe_text(args['order_id'])}  ({safe_text(args['item'])})")
+    print(f"  Amount : ${args['amount']:.2f}  of ${args['order_amount']:.2f} paid")
+    print(f"  Reason : {safe_text(args['reason'])}")
     print("=" * 60)
     answer = input("  Approve? [y/n]: ").strip().lower()
     if answer == "y":
@@ -284,6 +297,14 @@ class SupportAgent:
         results = []
         for call in state["pending_tool_calls"]:
             if call["name"] in SENSITIVE_TOOLS:
+                # Validate BEFORE asking: a bad request never reaches the human, and the
+                # human approves the cleaned, typed values that will actually run.
+                try:
+                    call = {"name": call["name"],
+                            "arguments": self._validate_refund(state["customer_id"], call["arguments"])}
+                except (KeyError, TypeError, ValueError) as e:
+                    results.append(tool_result(call["name"], {"error": f"Invalid refund request: {e}"}))
+                    continue
                 # INTERRUPT: the loop stops here until a human decides.
                 approved, reason = self.approver(call)
                 self._audit(state, call, approved, reason)
@@ -313,15 +334,30 @@ class SupportAgent:
                 return tool_result(name, {"facts": self.memory.recall(customer_id, args.get("query", ""))})
             if name == "save_customer_memory":
                 return tool_result(name, {"result": self.memory.save(customer_id, args["fact"])})
-            if name == "issue_refund":
+            if name == "issue_refund":  # args here are the validated values the human approved
                 return tool_result(name, self._issue_refund(
-                    customer_id, args["order_id"], float(args["amount"]), args["reason"]))
+                    customer_id, args["order_id"], args["amount"], args["reason"]))
             raise ValueError(f"Unknown tool: {name}")
         except Exception as e:  # any tool failure goes back to the model as an error
             return tool_result(name, {"error": str(e)})
 
+    def _validate_refund(self, customer_id: str, args: dict) -> dict:
+        """Check and normalise refund arguments. Raises ValueError if they're not acceptable."""
+        order_id = str(args["order_id"]).strip()
+        order = ORDERS.get(order_id)
+        if not order or order["customer_id"] != customer_id:
+            raise ValueError(f"No order {safe_text(order_id, 40)} for this customer.")
+        amount = round(float(args["amount"]), 2)
+        if not 0 < amount <= order["amount"]:  # also rejects NaN and infinity
+            raise ValueError(f"Amount must be between 0 and {order['amount']}.")
+        reason = safe_text(args["reason"]).strip()
+        if not reason:
+            raise ValueError("A reason is required.")
+        return {"order_id": order_id, "amount": amount, "reason": reason,
+                "item": order["item"], "order_amount": order["amount"]}
+
     def _issue_refund(self, customer_id: str, order_id: str, amount: float, reason: str) -> dict:
-        """The real action. Only reachable after approval."""
+        """The real action. Only reachable after approval. Re-checks, in case data changed."""
         order = ORDERS.get(order_id)
         if not order or order["customer_id"] != customer_id:
             raise ValueError(f"No order {order_id} for this customer.")

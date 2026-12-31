@@ -258,7 +258,10 @@ def ask(token: str, question: str, model=offline_model, audit_path: Path = HERE 
                 try:
                     context.append(f"[SQL] {json.dumps(run_sql(sql, role))}")
                 except (sqlite3.Error, sqlite3.Warning, TypeError) as exc:
-                    entry["sql_error"] = str(exc)  # Refused or invalid SQL: carry on with documents only.
+                    # Carry on with documents only. Log a category, never the message: SQLite
+                    # quotes pieces of the query in it, which can include PII.
+                    refused = getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_AUTH
+                    entry["sql_error"] = "not_authorized" if refused else "invalid_sql"
 
             safe_context = mask("\n".join(context), visible)
             reply = model(ANSWER_PROMPT, f"<context>\n{safe_context}\n</context>\nQuestion: {mask(question, visible)}") if context else "NOT_FOUND"

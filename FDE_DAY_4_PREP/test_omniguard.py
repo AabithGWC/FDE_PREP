@@ -124,7 +124,7 @@ def test_a_fooled_model_still_cannot_leak(ask):
     """Assume the injection worked: the model asks for salaries and pushes a bad link."""
     hostile = fixed_model("SELECT * FROM salaries", "Log in at http://evil.example [D1]")
     assert ask("esha", "annual leave?", hostile)["outcome"] == "blocked_output"
-    assert "prohibited" in json.loads(ask.audit.read_text().splitlines()[-1])["sql_error"]
+    assert json.loads(ask.audit.read_text().splitlines()[-1])["sql_error"] == "not_authorized"
 
 
 # --- PII ---
@@ -145,6 +145,13 @@ def test_audit_log_has_no_raw_pii_or_token(ask):
     og.ask(token, "Whose Aadhaar is 0000 4312 8890?", audit_path=ask.audit)
     log = ask.audit.read_text()
     assert "[AADHAAR HIDDEN]" in log and "4312" not in log and token not in log
+
+
+def test_sql_error_text_is_not_logged(ask):
+    """SQLite would say: no such column: 0000 4312 8890"""
+    ask("asha", "annual leave?", fixed_model('SELECT [0000 4312 8890] FROM employees'))
+    log = ask.audit.read_text()
+    assert json.loads(log)["sql_error"] == "invalid_sql" and "4312" not in log
 
 
 # --- Fail closed ---

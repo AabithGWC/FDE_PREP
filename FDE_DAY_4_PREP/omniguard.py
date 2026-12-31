@@ -72,9 +72,16 @@ PII = {
 }
 
 
+# Invisible characters that Unicode does not class as "format" (Cf): fillers, joiners, variation selectors.
+INVISIBLE = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2065\u3164\ufe00-\ufe0f\uffa0\U000e0000-\U000e0fff]")
+
+
 def clean(text: str) -> str:
-    """Fold look-alike characters and drop invisible ones, which would hide text from a regex."""
-    return "".join(c for c in unicodedata.normalize("NFKC", text) if unicodedata.category(c) != "Cf")
+    """One canonical form for every check: look-alikes folded, invisible characters dropped."""
+    text = "".join(c for c in INVISIBLE.sub("", text) if unicodedata.category(c) != "Cf")
+    # Normalise after stripping, since an invisible character can keep two others from combining.
+    # Browsers read the CJK full stop as a dot, so treat it as one.
+    return unicodedata.normalize("NFKC", text).replace("\u3002", ".")
 
 
 def mask(text: str, visible: set[str]) -> str:
@@ -109,7 +116,7 @@ def unsafe_output(text: str) -> bool:
     No answer here needs a link, so anything link-like is blocked. Email addresses are the
     exception: mask() decides who may see those.
     """
-    text = clean(text).replace("\u3002", ".")  # Browsers read the CJK full stop as a dot.
+    text = clean(text)
     return bool(LINK.search(text) or HOST.search(re.sub(PII["EMAIL"], " ", text)))
 
 

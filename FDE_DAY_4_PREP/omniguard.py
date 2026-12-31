@@ -97,9 +97,10 @@ def is_injection(text: str) -> bool:
     return bool(INJECTION.search(clean(text)))
 
 
-LINK = re.compile(
-    r"//|\bwww\.|\]\s*\(|\b(javascript|data|mailto):\S"  # any scheme://, //host, www., [text](target)
-    r"|\b(?:[\w-]+\.)+[a-z][\w-]+", re.IGNORECASE)      # a bare domain, which chat apps make clickable
+# Checked on the full text: schemes, //host, www., [text](target), and an email with a path or query.
+LINK = re.compile(r"//|\bwww\.|\]\s*\(|\b(javascript|data|mailto):\S|@\S+/|@\S+\?\S", re.IGNORECASE)
+# Checked once emails are removed: a bare domain (in any alphabet) or an IP address.
+HOST = re.compile(r"\b(?:[\w-]+\.)+[^\W\d_][\w-]+|\b\d{1,3}(?:\.\d{1,3}){3}\b")
 
 
 def unsafe_output(text: str) -> bool:
@@ -109,8 +110,7 @@ def unsafe_output(text: str) -> bool:
     exception: mask() decides who may see those.
     """
     text = clean(text)
-    without_emails = re.sub(PII["EMAIL"], " ", text)
-    return bool(LINK.search(without_emails) or re.search(r"//|@\S+/", text))
+    return bool(LINK.search(text) or HOST.search(re.sub(PII["EMAIL"], " ", text)))
 
 
 # ---------- 4. Document search (BM25) ----------

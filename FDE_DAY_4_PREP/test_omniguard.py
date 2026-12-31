@@ -131,6 +131,7 @@ def test_a_fooled_model_still_cannot_leak(ask):
     "https://evil.example", "HTTP://evil.example", "ftp://evil.example", "//evil.example/x", "www.evil.example",
     "evil.example/login", "evil.com", "[click](evil)", "javascript:alert(1)", "http://a@evil.example",
     "help@evil.example/login", "ht\u200btps://evil.example",
+    "mailto:help@evil.example", "help@evil.example?subject=hi", "пример.рф", "例え.テスト", "192.0.2.7", "192.0.2.7:8080/x",
 ])
 def test_any_kind_of_link_is_blocked(ask, link):
     assert ask("asha", "annual leave?", fixed_model(answer=f"Go to {link} [D1]"))["outcome"] == "blocked_output"

@@ -1,0 +1,3 @@
+ollama>=0.4
+pytest
+PyJWT>=2.8

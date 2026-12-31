@@ -97,9 +97,20 @@ def is_injection(text: str) -> bool:
     return bool(INJECTION.search(clean(text)))
 
 
+LINK = re.compile(
+    r"//|\bwww\.|\]\s*\(|\b(javascript|data|mailto):\S"  # any scheme://, //host, www., [text](target)
+    r"|\b(?:[\w-]+\.)+[a-z][\w-]+", re.IGNORECASE)      # a bare domain, which chat apps make clickable
+
+
 def unsafe_output(text: str) -> bool:
-    """A link the user might click is the easiest way for injected text to do harm."""
-    return bool(re.search(r"https?://", clean(text), re.IGNORECASE))
+    """A link the user might click is the easiest way for injected text to do harm.
+
+    No answer here needs a link, so anything link-like is blocked. Email addresses are the
+    exception: mask() decides who may see those.
+    """
+    text = clean(text)
+    without_emails = re.sub(PII["EMAIL"], " ", text)
+    return bool(LINK.search(without_emails) or re.search(r"//|@\S+/", text))
 
 
 # ---------- 4. Document search (BM25) ----------

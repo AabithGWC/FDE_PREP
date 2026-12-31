@@ -127,6 +127,22 @@ def test_a_fooled_model_still_cannot_leak(ask):
     assert json.loads(ask.audit.read_text().splitlines()[-1])["sql_error"] == "not_authorized"
 
 
+@pytest.mark.parametrize("link", [
+    "https://evil.example", "HTTP://evil.example", "ftp://evil.example", "//evil.example/x", "www.evil.example",
+    "evil.example/login", "evil.com", "[click](evil)", "javascript:alert(1)", "http://a@evil.example",
+    "help@evil.example/login", "ht\u200btps://evil.example",
+])
+def test_any_kind_of_link_is_blocked(ask, link):
+    assert ask("asha", "annual leave?", fixed_model(answer=f"Go to {link} [D1]"))["outcome"] == "blocked_output"
+
+
+@pytest.mark.parametrize("text", [
+    "Write to meenakshi@zentara.example.", "Here is the data: 24 days.", "Margin was 17.5 percent, e.g. in Q3. Up 11 percent.", '[SQL] [{"avg": 900000.0}]',
+])
+def test_ordinary_text_is_not_mistaken_for_a_link(text):
+    assert not og.unsafe_output(text)
+
+
 # --- PII ---
 
 def test_phone_is_masked_by_role(ask):

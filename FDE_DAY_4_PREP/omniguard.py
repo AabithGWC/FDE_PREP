@@ -73,8 +73,8 @@ PII = {
 
 
 def clean(text: str) -> str:
-    """Fold look-alike characters and drop zero-width ones, which would hide text from a regex."""
-    return re.sub("[\u200b-\u200f\u2060\ufeff]", "", unicodedata.normalize("NFKC", text))
+    """Fold look-alike characters and drop invisible ones, which would hide text from a regex."""
+    return "".join(c for c in unicodedata.normalize("NFKC", text) if unicodedata.category(c) != "Cf")
 
 
 def mask(text: str, visible: set[str]) -> str:
@@ -100,7 +100,7 @@ def is_injection(text: str) -> bool:
 # Checked on the full text: schemes, //host, www., [text](target), and an email with a path or query.
 LINK = re.compile(r"//|\bwww\.|\]\s*\(|\b(javascript|data|mailto):\S|@\S+/|@\S+\?\S", re.IGNORECASE)
 # Checked once emails are removed: a bare domain (in any alphabet) or an IP address.
-HOST = re.compile(r"\b(?:[\w-]+\.)+[^\W\d_][\w-]+|\b\d{1,3}(?:\.\d{1,3}){3}\b")
+HOST = re.compile(r"[^\s.@/]+\.(?=[^\W\d_])[^\s.@/]{2,}|\b\d{1,3}(?:\.\d{1,3}){3}\b")
 
 
 def unsafe_output(text: str) -> bool:
@@ -109,7 +109,7 @@ def unsafe_output(text: str) -> bool:
     No answer here needs a link, so anything link-like is blocked. Email addresses are the
     exception: mask() decides who may see those.
     """
-    text = clean(text)
+    text = clean(text).replace("\u3002", ".")  # Browsers read the CJK full stop as a dot.
     return bool(LINK.search(text) or HOST.search(re.sub(PII["EMAIL"], " ", text)))
 
 

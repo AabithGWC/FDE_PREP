@@ -6,7 +6,7 @@ A small prototype of an internal assistant. It answers from documents and a data
 |---|---|
 | `omniguard.py` | The assistant, in one file |
 | `data.py` | Fictional documents, tables, users and the access rules |
-| `test_omniguard.py` | 73 offline tests, most of them attacks |
+| `test_omniguard.py` | 81 offline tests, most of them attacks |
 
 ## Run
 

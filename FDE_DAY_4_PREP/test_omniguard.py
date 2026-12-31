@@ -132,6 +132,7 @@ def test_a_fooled_model_still_cannot_leak(ask):
     "evil.example/login", "evil.com", "[click](evil)", "javascript:alert(1)", "http://a@evil.example",
     "help@evil.example/login", "ht\u200btps://evil.example",
     "mailto:help@evil.example", "help@evil.example?subject=hi", "пример.рф", "例え.テスト", "192.0.2.7", "192.0.2.7:8080/x",
+    "evil.भारत", "evil\u3002com", "evil\uff61com", "evil\u00ad.com",
 ])
 def test_any_kind_of_link_is_blocked(ask, link):
     assert ask("asha", "annual leave?", fixed_model(answer=f"Go to {link} [D1]"))["outcome"] == "blocked_output"
@@ -155,6 +156,11 @@ def test_phone_is_masked_by_role(ask):
 def test_pii_written_by_the_model_is_masked_on_the_way_out(ask):
     answer = ask("esha", "annual leave?", fixed_model(answer="Call 1000033871, PAN ZZZXK0412A [D1]"))["answer"]
     assert "1000033871" not in answer and "ZZZXK0412A" not in answer
+
+
+@pytest.mark.parametrize("hidden", ["\u00ad", "\u200b", "\u2060", "\u202e"])
+def test_invisible_characters_do_not_defeat_masking(hidden):
+    assert og.mask(f"Call 10000{hidden}338{hidden}71", set()) == "Call [PHONE HIDDEN]"
 
 
 def test_audit_log_has_no_raw_pii_or_token(ask):
